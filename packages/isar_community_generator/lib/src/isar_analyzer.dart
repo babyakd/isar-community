@@ -302,12 +302,24 @@ class IsarAnalyzer {
 
     int? constructorPosition;
     late PropertyDeser deserialize;
+    var defaultValue = constructorParameter?.defaultValueCode;
     if (constructorParameter != null) {
-      if (constructorParameter.type != property.type) {
+      final parameterType = constructorParameter.type;
+      final acceptsNonNullableProperty =
+          constructorParameter.isOptional &&
+          parameterType.nullabilitySuffix == NullabilitySuffix.question &&
+          constructor.library.typeSystem.promoteToNonNull(parameterType) ==
+              dartType;
+      if (parameterType != dartType && !acceptsNonNullableProperty) {
         err(
           'Constructor parameter type does not match property type',
           constructorParameter,
         );
+      }
+      // An explicit null is not a fallback for a non-nullable stored value.
+      if (acceptsNonNullableProperty &&
+          (constructorParameter.computeConstantValue()?.isNull ?? false)) {
+        defaultValue = null;
       }
       deserialize = constructorParameter.isNamed
           ? PropertyDeser.namedParam
@@ -335,7 +347,7 @@ class IsarAnalyzer {
       defaultEnumElement: defaultEnumElement,
       nullable: nullable,
       elementNullable: elementNullable,
-      userDefaultValue: constructorParameter?.defaultValueCode,
+      userDefaultValue: defaultValue,
       deserialize: deserialize,
       assignable: property.setter != null,
       constructorPosition: constructorPosition,
