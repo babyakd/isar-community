@@ -83,6 +83,68 @@ void main() {
       expect(a1.links, {b2});
     });
 
+    isarTest('.clear() saves only the links added back', () async {
+      await isar.tWriteTxn(() async {
+        await isar.linkModelAs.tPut(a1);
+        await isar.linkModelBs.tPutAll([b1, b2]);
+        a1.links.addAll([b1, b2]);
+        await a1.links.tSave();
+      });
+
+      final newA1 = await isar.linkModelAs.tGet(a1.id!);
+      await newA1!.links.tLoad();
+      newA1.links
+        ..clear()
+        ..addAll([b2]);
+      await isar.tWriteTxn(newA1.links.tSave);
+
+      await a1.links.tLoad();
+      expect(a1.links, {b2});
+
+      a1.links.clear();
+      expect(a1.links.isChanged, true);
+      await isar.tWriteTxn(a1.links.tSave);
+      expect(a1.links.isChanged, false);
+      await newA1.links.tLoad();
+      expect(newA1.links, isEmpty);
+    });
+
+    isarTest('.clear() respects .load(overrideChanges: true)', () async {
+      await isar.tWriteTxn(() async {
+        await isar.linkModelAs.tPut(a1);
+        await isar.linkModelBs.tPut(b1);
+        a1.links.add(b1);
+        await a1.links.tSave();
+      });
+
+      a1.links.clear();
+      await a1.links.tLoad();
+      expect(a1.links, isEmpty);
+      await a1.links.tLoad(overrideChanges: true);
+      expect(a1.links, {b1});
+      expect(a1.links.isChanged, false);
+    });
+
+    isarTest('.clear() only unlinks known targets', () async {
+      final b3 = LinkModelB('modelB3');
+      await isar.tWriteTxn(() async {
+        await isar.linkModelAs.tPut(a1);
+        await isar.linkModelBs.tPutAll([b1, b2, b3]);
+        a1.links.addAll([b1, b2]);
+        await a1.links.tSave();
+      });
+
+      a1.links
+        ..remove(b1)
+        ..clear();
+      await isar.tWriteTxn(() async {
+        await a1.links.tUpdate(link: [b3]);
+        await a1.links.tSave();
+      });
+      await a1.links.tLoad();
+      expect(a1.links, {b3});
+    });
+
     isarTest('.load() preserves changes', () async {
       await isar.tWriteTxn(() async {
         await isar.linkModelAs.tPut(a1);
@@ -450,6 +512,7 @@ void main() {
       });
 
       await isar.tWriteTxn(a1.links.tReset);
+      expect(a1.links.isChanged, false);
 
       final newA1 = await isar.linkModelAs.tGet(a1.id!);
       await newA1!.links.tLoad();

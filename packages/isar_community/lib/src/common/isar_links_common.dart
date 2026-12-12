@@ -9,6 +9,7 @@ const bool _kIsWeb = identical(0, 0.0);
 abstract class IsarLinksCommon<OBJ> extends IsarLinkBaseImpl<OBJ>
     with IsarLinks<OBJ>, SetMixin<OBJ> {
   final _objects = <Id, OBJ>{};
+  Map<Id, OBJ>? _clearedObjects;
 
   /// @nodoc
   final addedObjects = HashSet<OBJ>.identity();
@@ -20,7 +21,17 @@ abstract class IsarLinksCommon<OBJ> extends IsarLinkBaseImpl<OBJ>
   bool isLoaded = false;
 
   @override
-  bool get isChanged => addedObjects.isNotEmpty || removedObjects.isNotEmpty;
+  bool get isChanged => addedObjects.isNotEmpty || _unlinks.isNotEmpty;
+
+  Iterable<OBJ> get _unlinks => _clearedObjects == null
+      ? removedObjects
+      : removedObjects.followedBy(_clearedObjects!.values);
+
+  void _clearChanges() {
+    addedObjects.clear();
+    removedObjects.clear();
+    _clearedObjects = null;
+  }
 
   Map<Id, OBJ> get _loadedObjects {
     if (isAttached && !isLoaded && !_kIsWeb) {
@@ -63,8 +74,7 @@ abstract class IsarLinksCommon<OBJ> extends IsarLinkBaseImpl<OBJ>
     }
 
     if (overrideChanges) {
-      addedObjects.clear();
-      removedObjects.clear();
+      _clearChanges();
     } else {
       _applyAddedRemoved();
     }
@@ -80,7 +90,7 @@ abstract class IsarLinksCommon<OBJ> extends IsarLinkBaseImpl<OBJ>
       }
     }
 
-    for (final object in removedObjects) {
+    for (final object in _unlinks) {
       final id = getId(object);
       if (id != Isar.autoIncrement) {
         _objects.remove(id);
@@ -94,10 +104,9 @@ abstract class IsarLinksCommon<OBJ> extends IsarLinkBaseImpl<OBJ>
       return;
     }
 
-    await update(link: addedObjects, unlink: removedObjects);
+    await update(link: addedObjects, unlink: _unlinks);
 
-    addedObjects.clear();
-    removedObjects.clear();
+    _clearChanges();
     isLoaded = true;
   }
 
@@ -107,24 +116,25 @@ abstract class IsarLinksCommon<OBJ> extends IsarLinkBaseImpl<OBJ>
       return;
     }
 
-    updateSync(link: addedObjects, unlink: removedObjects);
+    updateSync(link: addedObjects, unlink: _unlinks);
 
-    addedObjects.clear();
-    removedObjects.clear();
+    _clearChanges();
     isLoaded = true;
   }
 
   @override
   Future<void> reset() async {
     await update(reset: true);
-    clear();
+    _objects.clear();
+    _clearChanges();
     isLoaded = true;
   }
 
   @override
   void resetSync() {
     updateSync(reset: true);
-    clear();
+    _objects.clear();
+    _clearChanges();
     isLoaded = true;
   }
 
@@ -136,6 +146,7 @@ abstract class IsarLinksCommon<OBJ> extends IsarLinkBaseImpl<OBJ>
         if (_objects.containsKey(id)) {
           return false;
         }
+        _clearedObjects?.remove(id);
         _objects[id] = value;
       }
     }
@@ -209,6 +220,18 @@ abstract class IsarLinksCommon<OBJ> extends IsarLinkBaseImpl<OBJ>
 
   @override
   void clear() {
+    if (isLoaded) {
+      // Only unlink known targets. Re-adding a different instance of a target
+      // must cancel its pending removal by id.
+      final cleared = _clearedObjects ??= {};
+      cleared.addAll(_objects);
+      for (final object in removedObjects) {
+        final id = getId(object);
+        if (id != Isar.autoIncrement) {
+          cleared[id] = object;
+        }
+      }
+    }
     _objects.clear();
     addedObjects.clear();
     removedObjects.clear();
