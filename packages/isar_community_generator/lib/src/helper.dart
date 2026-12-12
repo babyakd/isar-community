@@ -61,7 +61,7 @@ extension PropertyElementX on PropertyInducingElement {
   bool get isLinks => type.element?.name == 'IsarLinks';
 
   Enumerated? get enumeratedAnnotation {
-    final ann = _enumeratedChecker.firstAnnotationOfExact(this);
+    final ann = _enumeratedChecker.firstAnnotationOfExact(nonSynthetic);
     if (ann == null) {
       return null;
     }
